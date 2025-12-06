@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Logs and Backups
+keycloak_upgrade_logs_*/
+keycloak_backups/
+*.log
+*.zip
+
+# VS Code
+.vscode/
+
+# System
+Thumbs.db
+DS_Store
