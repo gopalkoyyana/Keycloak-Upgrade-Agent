@@ -196,8 +196,51 @@ class KeycloakUpgradeAgent:
         else:
              self.log_step("Config Migration", "Skipped", "No local keycloak.conf found")
 
-        logging.info("Upgrade files prepared. (Database migration not handled in this basic agent)")
-        return True
+    def check_vulnerabilities(self):
+        logging.info(f"Checking for vulnerabilities in Keycloak version {self.target_version}...")
+        
+        # OSV.dev API endpoint
+        url = "https://api.osv.dev/v1/query"
+        
+        # Check org.keycloak:keycloak-parent which typically aggregates reports
+        payload = {
+            "version": self.target_version,
+            "package": {
+                "name": "org.keycloak:keycloak-parent",
+                "ecosystem": "Maven"
+            }
+        }
+        
+        try:
+            data = json.dumps(payload).encode('utf-8')
+            req = urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'})
+            with urllib.request.urlopen(req) as response:
+                if response.status == 200:
+                    result = json.loads(response.read().decode('utf-8'))
+                    vulns = result.get("vulns", [])
+                    
+                    if vulns:
+                        logging.error(f"CRITICAL: Found {len(vulns)} vulnerabilities for Keycloak {self.target_version}!")
+                        for vuln in vulns:
+                            vuln_id = vuln.get("id", "Unknown ID")
+                            summary = vuln.get("summary", "No summary")
+                            logging.error(f"- {vuln_id}: {summary}")
+                        
+                        self.log_step("Vulnerability Check", "Failed", f"Found {len(vulns)} vulnerabilities")
+                        return False
+                    else:
+                        logging.info("No vulnerabilities found.")
+                        self.log_step("Vulnerability Check", "Success", "No vulnerabilities reported")
+                        return True
+                else:
+                    logging.warning(f"Vulnerability check failed with status {response.code}")
+                    self.log_step("Vulnerability Check", "Warning", f"API returned {response.code}")
+                    return True # Proceed if check fails due to network/API
+                    
+        except Exception as e:
+            logging.error(f"Error checking vulnerabilities: {e}")
+            self.log_step("Vulnerability Check", "Error", str(e))
+            return True # Proceed on error
 
     def verify_health(self):
         if not self.health_url:
@@ -233,16 +276,21 @@ class KeycloakUpgradeAgent:
         if not self.detect_installation():
              return # Fatal
         
+        # Check vulnerabilities before downloading or backup
+        if not self.check_vulnerabilities():
+             logging.error("Aborting upgrade due to reported vulnerabilities.")
+             return # Fatal
+
         if not self.check_dependencies():
              # Non-fatal but warning? Keycloak won't run without Java.
              logging.warning("Java check failed or Java not found.")
-
+ 
         if not self.backup_installation():
              return # Fatal
-
+ 
         if not self.download_and_upgrade():
              return # Fatal
-
+ 
         self.verify_health()
         self.generate_report()
         logging.info("Agent execution completed.")

@@ -5,6 +5,7 @@ A cross-platform Python agent designed to detect, backup, and upgrade Keycloak i
 ## Features
 
 *   **Detection**: Identifies existing Keycloak installations and versions.
+*   **Vulnerability Check**: Queries the OSV.dev API to check for known security vulnerabilities in the target Keycloak version before proceeding with the upgrade. **The upgrade will abort if vulnerabilities are detected.**
 *   **Dependency Check**: Verifies Java installation and version.
 *   **Backup**: Automatically backs up the existing Keycloak directory (configuration, themes, providers) to a zip file before making changes.
 *   **Smart Upgrade**:
@@ -54,6 +55,38 @@ python keycloak_upgrade_agent.py --target-version 23.0.3 --install-path /opt/key
 | `--backup-dir` | Directory to store backups. | No | `../keycloak_backups` |
 | `--log-dir` | Directory to store logs and reports. | No | `cwd/keycloak_upgrade_logs_<timestamp>` |
 | `--health-url` | URL to perform a health check against after upgrade (e.g., `http://localhost:8080`). | No | `None` |
+
+## Security: Vulnerability Checking
+
+Before downloading or modifying any files, the agent performs a security check using the **OSV.dev API** to identify known vulnerabilities in the target Keycloak version.
+
+### How It Works
+
+1. The agent queries the OSV.dev database for the Maven package `org.keycloak:keycloak-parent`
+2. If any vulnerabilities are found for the specified version, the agent will:
+   - Log all vulnerability IDs and summaries
+   - **Abort the upgrade process immediately**
+   - Generate a report with the vulnerability findings
+3. This check runs in **both normal and dry-run modes**
+
+### Example Output
+
+If vulnerabilities are detected:
+```
+CRITICAL: Found 3 vulnerabilities for Keycloak 18.0.0!
+- CVE-2023-XXXXX: Authentication bypass vulnerability
+- GHSA-XXXX-XXXX-XXXX: SQL injection in admin console
+- CVE-2023-YYYYY: Cross-site scripting vulnerability
+Aborting upgrade due to reported vulnerabilities.
+```
+
+If no vulnerabilities are found:
+```
+No vulnerabilities found.
+Proceeding with upgrade...
+```
+
+**Note**: If the OSV.dev API is unreachable due to network issues, the agent will log a warning but continue with the upgrade. You can modify this behavior in the code if you prefer to abort on API failures.
 
 ## Output
 
